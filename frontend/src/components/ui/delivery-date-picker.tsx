@@ -16,22 +16,70 @@ export const formatTanggal = (iso: string) => {
   return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-/** Tanggal order — read-only karena otomatis dari tanggal sistem. */
-export function OrderDateDisplay({ value }: { value: string }) {
+const openNativePicker = (el: HTMLInputElement | null) => {
+  if (!el) return;
+  try {
+    if (typeof el.showPicker === 'function') el.showPicker();
+    else el.click();
+  } catch {
+    el.click();
+  }
+};
+
+/**
+ * Tanggal order. Tanpa `onChange` tampil read-only (otomatis dari tanggal sistem);
+ * dengan `onChange` bisa diubah ke tanggal lampau (backdate), maksimal hari ini.
+ */
+export function OrderDateDisplay({ value, onChange }: { value: string; onChange?: (iso: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const todayISO = toLocalISO(new Date());
+
+  if (!onChange) {
+    return (
+      <div>
+        <label className="block text-xs font-semibold text-gray-700 mb-1.5">Tanggal Order</label>
+        <div className="flex items-center gap-2 border border-gray-200 bg-gray-50 rounded-[6px] px-3 py-2.5 text-[14px] text-gray-700">
+          <CalendarDays size={16} className="text-primary" />
+          <span>{formatTanggal(value)}</span>
+          <span className="ml-auto text-[11px] text-gray-400">otomatis</span>
+        </div>
+      </div>
+    );
+  }
+
+  const isBackdate = !!value && value < todayISO;
+
   return (
     <div>
       <label className="block text-xs font-semibold text-gray-700 mb-1.5">Tanggal Order</label>
-      <div className="flex items-center gap-2 border border-gray-200 bg-gray-50 rounded-[6px] px-3 py-2.5 text-[14px] text-gray-700">
+      <button
+        type="button"
+        onClick={() => openNativePicker(inputRef.current)}
+        className="w-full flex items-center gap-2 border border-gray-300 bg-white rounded-[6px] px-3 py-2.5 text-[14px] text-gray-700 hover:border-primary transition text-left"
+      >
         <CalendarDays size={16} className="text-primary" />
         <span>{formatTanggal(value)}</span>
-        <span className="ml-auto text-[11px] text-gray-400">otomatis</span>
-      </div>
+        <span className={`ml-auto text-[11px] ${isBackdate ? 'text-amber-600 font-semibold' : 'text-gray-400'}`}>
+          {isBackdate ? 'backdate' : 'ubah'}
+        </span>
+      </button>
+      <input
+        ref={inputRef}
+        type="date"
+        className="sr-only"
+        max={todayISO}
+        value={value}
+        onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
+      />
     </div>
   );
 }
 
-/** Pemilih tanggal kirim: kartu 7 hari ke depan + "Tanggal lain" (date picker penuh). */
-export function DeliveryDatePicker({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
+/**
+ * Pemilih tanggal kirim: kartu 7 hari ke depan + "Tanggal lain" (date picker penuh).
+ * `minDate` membatasi tanggal paling awal (default hari ini); isi `null` untuk mengizinkan backdate bebas.
+ */
+export function DeliveryDatePicker({ value, onChange, minDate }: { value: string; onChange: (iso: string) => void; minDate?: string | null }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const today = new Date();
@@ -44,16 +92,8 @@ export function DeliveryDatePicker({ value, onChange }: { value: string; onChang
   });
   const customSelected = !!value && !dateCards.some((d) => toLocalISO(d) === value);
 
-  const openPicker = () => {
-    const el = inputRef.current;
-    if (!el) return;
-    try {
-      if (typeof el.showPicker === 'function') el.showPicker();
-      else el.click();
-    } catch {
-      el.click();
-    }
-  };
+  const minISO = minDate === undefined ? todayISO : minDate ?? undefined;
+  const openPicker = () => openNativePicker(inputRef.current);
 
   return (
     <div>
@@ -97,7 +137,7 @@ export function DeliveryDatePicker({ value, onChange }: { value: string; onChang
           ref={inputRef}
           type="date"
           className="sr-only"
-          min={todayISO}
+          min={minISO}
           value={value}
           onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
         />

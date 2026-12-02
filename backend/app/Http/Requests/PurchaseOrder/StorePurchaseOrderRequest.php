@@ -13,7 +13,8 @@ class StorePurchaseOrderRequest extends FormRequest
         return [
             'customer_id' => ['required', 'uuid', 'exists:customers,id'],
             'order_date' => ['nullable', 'date'],
-            'delivery_date' => ['required', 'date', 'after_or_equal:today'],
+            // Backdate diperbolehkan (input PO susulan untuk pesanan yang sudah lewat).
+            'delivery_date' => ['required', 'date'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'tax' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string'],
@@ -35,7 +36,6 @@ class StorePurchaseOrderRequest extends FormRequest
         return [
             'customer_id.required' => 'Pelanggan wajib dipilih.',
             'delivery_date.required' => 'Tanggal pengiriman wajib diisi.',
-            'delivery_date.after_or_equal' => 'Tanggal pengiriman tidak boleh di masa lalu.',
             'items.required' => 'Minimal satu item harus ditambahkan.',
             'items.min' => 'Minimal satu item harus ditambahkan.',
             'items.*.product_name.required' => 'Nama produk wajib diisi.',

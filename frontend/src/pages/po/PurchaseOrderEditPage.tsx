@@ -30,6 +30,10 @@ export default function PurchaseOrderEditPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [deliveryDate, setDeliveryDate] = useState('');
   const [orderDate, setOrderDate] = useState('');
+  const changeOrderDate = (iso: string) => {
+    setOrderDate(iso);
+    if (deliveryDate < iso) setDeliveryDate(iso); // tanggal kirim tidak boleh sebelum tanggal order
+  };
   const [discount, setDiscount] = useState(0);
   const [tax, setTax] = useState(0);
   const [shippingCost, setShippingCost] = useState(0);
@@ -187,8 +191,8 @@ export default function PurchaseOrderEditPage() {
 
       {step === 2 && (
         <Card className="max-w-xl mx-auto" padding="lg">
-          <div className="mb-5"><OrderDateDisplay value={orderDate} /></div>
-          <div className="mb-5"><DeliveryDatePicker value={deliveryDate} onChange={setDeliveryDate} /></div>
+          <div className="mb-5"><OrderDateDisplay value={orderDate} onChange={changeOrderDate} /></div>
+          <div className="mb-5"><DeliveryDatePicker value={deliveryDate} onChange={setDeliveryDate} minDate={orderDate || null} /></div>
           <div className="grid sm:grid-cols-2 gap-3 mb-4">
             <Input label="Diskon (Rp)" type="number" value={discount} onChange={(e) => setDiscount(Number(e.target.value))} />
             <Input label="Pajak (Rp)" type="number" value={tax} onChange={(e) => setTax(Number(e.target.value))} />

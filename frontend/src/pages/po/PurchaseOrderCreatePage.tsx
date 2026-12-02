@@ -28,7 +28,11 @@ export default function PurchaseOrderCreatePage() {
   const [customerId, setCustomerId] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [deliveryDate, setDeliveryDate] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return toLocalISO(d); });
-  const [orderDate] = useState(() => toLocalISO(new Date())); // otomatis dari tanggal sistem, read-only
+  const [orderDate, setOrderDate] = useState(() => toLocalISO(new Date())); // default hari ini, bisa backdate
+  const changeOrderDate = (iso: string) => {
+    setOrderDate(iso);
+    if (deliveryDate < iso) setDeliveryDate(iso); // tanggal kirim tidak boleh sebelum tanggal order
+  };
   const [discount, setDiscount] = useState(0);
   const [tax, setTax] = useState(0);
   const [shippingCost, setShippingCost] = useState(0);
@@ -127,8 +131,8 @@ export default function PurchaseOrderCreatePage() {
 
       {step === 2 && (
         <Card className="max-w-xl mx-auto" padding="lg">
-          <div className="mb-5"><OrderDateDisplay value={orderDate} /></div>
-          <div className="mb-5"><DeliveryDatePicker value={deliveryDate} onChange={setDeliveryDate} /></div>
+          <div className="mb-5"><OrderDateDisplay value={orderDate} onChange={changeOrderDate} /></div>
+          <div className="mb-5"><DeliveryDatePicker value={deliveryDate} onChange={setDeliveryDate} minDate={orderDate} /></div>
 
           <div className="grid sm:grid-cols-2 gap-3 mb-4">
             <Input label="Diskon (Rp)" type="number" value={discount} onChange={(e) => setDiscount(Number(e.target.value))} />
