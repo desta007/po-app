@@ -122,17 +122,20 @@ export default function PurchaseOrderListPage() {
     }
   };
 
-  const handlePrintCorporatePdf = async (po: PurchaseOrder) => {
+  const handlePrintCorporatePdf = async (po: PurchaseOrder, version: 'v1' | 'v2' = 'v1') => {
     try {
       // iOS/Bluefy: buka lewat URL bertanda-tangan (blob/data tak dirender WKWebView).
-      if (await tryOpenPdfViaSignedUrl({ type: 'po-corporate', id: po.id })) return;
+      const type = version === 'v2' ? 'po-corporate-v2' : 'po-corporate';
+      if (await tryOpenPdfViaSignedUrl({ type, id: po.id })) return;
     } catch {
       toast.error('Gagal mencetak PDF Corporate');
       return;
     }
     const win = openBlankTab();
     try {
-      const response = await purchaseOrdersApi.exportCorporatePdf(po.id) as any;
+      const response = (version === 'v2'
+        ? await purchaseOrdersApi.exportCorporatePdfV2(po.id)
+        : await purchaseOrdersApi.exportCorporatePdf(po.id)) as any;
       fillPdfTab(win, response.data, `Invoice-${po.po_number}.pdf`);
     } catch (err) {
       win?.close();
@@ -308,7 +311,7 @@ export default function PurchaseOrderListPage() {
     }
   };
 
-  const handleBulkPrint = async (format: 'receipt' | 'corporate') => {
+  const handleBulkPrint = async (format: 'receipt' | 'corporate' | 'corporate_v2') => {
     if (selectedIds.size === 0) return;
     const ids = Array.from(selectedIds);
     setBulkPrinting(true);
@@ -694,6 +697,9 @@ export default function PurchaseOrderListPage() {
                           <DropdownMenuItem onClick={() => handlePrintCorporatePdf(po)}>
                             <FileText className="mr-2" /> Invoice Corporate (A4)
                           </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handlePrintCorporatePdf(po, 'v2')}>
+                            <FileText className="mr-2" /> Invoice Corporate V2 (A4)
+                          </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => handlePrintAddressLabel(po)}>
                             <MapPin className="mr-2" /> Print Label Alamat
                           </DropdownMenuItem>
@@ -828,6 +834,16 @@ export default function PurchaseOrderListPage() {
           >
             {bulkPrinting ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
             Print Corporate (A4)
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="bg-white/10 hover:bg-white/20 text-white border-0 w-full justify-start sm:w-auto sm:justify-center"
+            disabled={bulkPrinting}
+            onClick={() => handleBulkPrint('corporate_v2')}
+          >
+            {bulkPrinting ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+            Print Corporate V2 (A4)
           </Button>
           <div className="hidden sm:block w-px h-6 bg-gray-600" />
           <DropdownMenu>

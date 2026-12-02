@@ -7,10 +7,10 @@ import { isBluefyLike } from '@/lib/utils';
  * dokumen yang bisa dicetak via window.print()/AirPrint. Lihat backend PrintController.
  */
 export type PrintSignPayload =
-  | { type: 'po-invoice' | 'po-corporate'; id: string }
+  | { type: 'po-invoice' | 'po-corporate' | 'po-corporate-v2'; id: string }
   | { type: 'po-labels'; ids: string[]; size: string }
   | { type: 'po-address-labels'; ids: string[]; size: string }
-  | { type: 'po-bulk'; ids: string[]; format: 'receipt' | 'corporate' }
+  | { type: 'po-bulk'; ids: string[]; format: 'receipt' | 'corporate' | 'corporate_v2' }
   | { type: 'catalog' };
 
 export const printApi = {

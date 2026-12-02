@@ -91,6 +91,7 @@ Route::middleware(['auth:sanctum', 'org.access'])->group(function () {
     Route::apiResource('purchase-orders', PurchaseOrderController::class)->only(['index', 'show']);
     Route::get('purchase-orders/{purchase_order}/export-pdf', [PurchaseOrderController::class, 'exportPdf']);
     Route::get('purchase-orders/{purchase_order}/export-corporate-pdf', [PurchaseOrderController::class, 'exportCorporatePdf']);
+    Route::get('purchase-orders/{purchase_order}/export-corporate-pdf-v2', [PurchaseOrderController::class, 'exportCorporatePdfV2']);
     Route::get('purchase-orders/{purchase_order}/export-image', [PurchaseOrderController::class, 'exportImage']);
     Route::get('purchase-orders/{purchase_order}/export-html', [PurchaseOrderController::class, 'exportHtml']);
 

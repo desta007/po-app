@@ -87,7 +87,7 @@ export const purchaseOrdersApi = {
   duplicate: (id: string) =>
     apiClient.post<{ data: PurchaseOrder }>(`/api/purchase-orders/${id}/duplicate`),
 
-  bulkExportPdf: (ids: string[], format: 'receipt' | 'corporate') =>
+  bulkExportPdf: (ids: string[], format: 'receipt' | 'corporate' | 'corporate_v2') =>
     apiClient.post('/api/purchase-orders/bulk-export-pdf', { ids, format }, { responseType: 'blob' }),
 
   bulkExportLabels: (ids: string[], size: '25x15' | '30x15' | '30x20' | '50x30') =>
@@ -101,6 +101,9 @@ export const purchaseOrdersApi = {
 
   exportCorporatePdf: (id: string) =>
     apiClient.get(`/api/purchase-orders/${id}/export-corporate-pdf`, { responseType: 'blob' }),
+
+  exportCorporatePdfV2: (id: string) =>
+    apiClient.get(`/api/purchase-orders/${id}/export-corporate-pdf-v2`, { responseType: 'blob' }),
 
   exportImage: (id: string) =>
     apiClient.get(`/api/purchase-orders/${id}/export-image`, { responseType: 'blob' }),

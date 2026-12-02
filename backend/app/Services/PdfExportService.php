@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Enums\MemberRole;
 use App\Models\Organization;
+use App\Models\OrganizationMember;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -115,10 +117,56 @@ class PdfExportService
     }
 
     /**
+     * Invoice corporate versi 2 (A4) — layout header "INVOICE" + tabel merah + footer bar.
+     */
+    public function generateCorporateInvoiceV2(PurchaseOrder $po): \Barryvdh\DomPDF\PDF
+    {
+        return Pdf::loadView('pdf.invoice-corporate-v2', $this->corporateV2ViewData($po, false))
+            ->setPaper('a4', 'portrait');
+    }
+
+    private function corporateV2ViewData(PurchaseOrder $po, bool $isHtml): array
+    {
+        $po->load('items', 'customer', 'organization', 'creator');
+
+        // "Dibuat Oleh": pembuat PO + perannya di organisasi (bila masih anggota).
+        $preparedBy = null;
+        if ($po->creator) {
+            $role = OrganizationMember::where('organization_id', $po->organization_id)
+                ->where('user_id', $po->creator->id)
+                ->value('role');
+            $role = $role instanceof MemberRole ? $role : MemberRole::tryFrom((string) $role);
+
+            $preparedBy = [
+                'name' => $po->creator->full_name ?: $po->creator->name,
+                'role' => $role?->label(),
+            ];
+        }
+
+        return [
+            'po' => $po,
+            'organization' => $po->organization,
+            'customer' => $po->customer,
+            'items' => $po->items,
+            'preparedBy' => $preparedBy,
+            'is_html' => $isHtml,
+        ];
+    }
+
+    private function generateInvoiceByFormat(PurchaseOrder $po, string $format): \Barryvdh\DomPDF\PDF
+    {
+        return match ($format) {
+            'corporate' => $this->generateCorporateInvoice($po),
+            'corporate_v2' => $this->generateCorporateInvoiceV2($po),
+            default => $this->generateInvoice($po),
+        };
+    }
+
+    /**
      * Generate merged PDF from multiple POs.
      *
      * @param  Collection<int, PurchaseOrder>  $purchaseOrders
-     * @param  string  $format  'receipt' or 'corporate'
+     * @param  string  $format  'receipt', 'corporate' or 'corporate_v2'
      * @return string PDF binary content
      */
     public function generateBulkPdf(Collection $purchaseOrders, string $format): string
@@ -128,9 +176,7 @@ class PdfExportService
         try {
             // Generate individual PDFs and save to temp files
             foreach ($purchaseOrders as $po) {
-                $pdf = $format === 'corporate'
-                    ? $this->generateCorporateInvoice($po)
-                    : $this->generateInvoice($po);
+                $pdf = $this->generateInvoiceByFormat($po, $format);
 
                 $tempFile = tempnam(sys_get_temp_dir(), 'po_pdf_');
                 file_put_contents($tempFile, $pdf->output());
@@ -384,6 +430,11 @@ class PdfExportService
         ])->render();
     }
 
+    public function htmlCorporateInvoiceV2(PurchaseOrder $po): string
+    {
+        return view('pdf.invoice-corporate-v2', $this->corporateV2ViewData($po, true))->render();
+    }
+
     /** @param  Collection<int, PurchaseOrder>  $purchaseOrders */
     public function htmlLabels(Collection $purchaseOrders, string $size): string
     {
@@ -414,9 +465,11 @@ class PdfExportService
         $bodies = [];
 
         foreach ($purchaseOrders as $po) {
-            $html = $format === 'corporate'
-                ? $this->htmlCorporateInvoice($po)
-                : $this->htmlInvoice($po);
+            $html = match ($format) {
+                'corporate' => $this->htmlCorporateInvoice($po),
+                'corporate_v2' => $this->htmlCorporateInvoiceV2($po),
+                default => $this->htmlInvoice($po),
+            };
 
             [$style, $body] = $this->splitHtmlDocument($html);
             if ($style !== '' && ! in_array($style, $styles, true)) {

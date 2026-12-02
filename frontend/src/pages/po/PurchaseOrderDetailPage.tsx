@@ -160,9 +160,11 @@ export default function PurchaseOrderDetailPage() {
 
 
 
-  const handleDownloadCorporatePdf = async () => {
+  const handleDownloadCorporatePdf = async (version: 'v1' | 'v2' = 'v1') => {
     try {
-      const response = await purchaseOrdersApi.exportCorporatePdf(id!) as any;
+      const response = (version === 'v2'
+        ? await purchaseOrdersApi.exportCorporatePdfV2(id!)
+        : await purchaseOrdersApi.exportCorporatePdf(id!)) as any;
       const blob = new Blob([response.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -254,9 +256,21 @@ export default function PurchaseOrderDetailPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="secondary" onClick={handleDownloadCorporatePdf}>
-            <Download size={15} /> Download PDF Corporate
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary">
+                <Download size={15} /> Download PDF Corporate
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => handleDownloadCorporatePdf('v1')}>
+                <Download className="mr-2" size={14} /> Corporate V1
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleDownloadCorporatePdf('v2')}>
+                <Download className="mr-2" size={14} /> Corporate V2
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary">

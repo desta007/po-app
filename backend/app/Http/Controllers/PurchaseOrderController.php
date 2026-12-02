@@ -225,7 +225,7 @@ class PurchaseOrderController extends Controller
         $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:50'],
             'ids.*' => ['required', 'uuid'],
-            'format' => ['required', 'in:receipt,corporate'],
+            'format' => ['required', 'in:receipt,corporate,corporate_v2'],
         ]);
 
         $pos = PurchaseOrder::whereIn('id', $request->ids)
@@ -315,6 +315,13 @@ class PurchaseOrderController extends Controller
     public function exportCorporatePdf(PurchaseOrder $purchaseOrder)
     {
         $pdf = $this->pdfService->generateCorporateInvoice($purchaseOrder);
+
+        return $pdf->download("Invoice-{$purchaseOrder->po_number}.pdf");
+    }
+
+    public function exportCorporatePdfV2(PurchaseOrder $purchaseOrder)
+    {
+        $pdf = $this->pdfService->generateCorporateInvoiceV2($purchaseOrder);
 
         return $pdf->download("Invoice-{$purchaseOrder->po_number}.pdf");
     }

@@ -50,12 +50,12 @@ class PrintController extends Controller
     public function sign(Request $request)
     {
         $data = $request->validate([
-            'type' => ['required', 'in:po-invoice,po-corporate,po-labels,po-address-labels,po-bulk,catalog'],
+            'type' => ['required', 'in:po-invoice,po-corporate,po-corporate-v2,po-labels,po-address-labels,po-bulk,catalog'],
             'id' => ['nullable', 'uuid'],
             'ids' => ['nullable', 'array', 'min:1', 'max:50'],
             'ids.*' => ['required', 'uuid'],
             'size' => ['nullable', 'string'],
-            'format' => ['nullable', 'in:receipt,corporate'],
+            'format' => ['nullable', 'in:receipt,corporate,corporate_v2'],
         ]);
 
         $orgId = $request->user()->current_org_id;
@@ -146,6 +146,7 @@ class PrintController extends Controller
             $doc = match ($type) {
                 'po-invoice' => $this->pdfService->htmlInvoice($ordered->first()),
                 'po-corporate' => $this->pdfService->htmlCorporateInvoice($ordered->first()),
+                'po-corporate-v2' => $this->pdfService->htmlCorporateInvoiceV2($ordered->first()),
                 'po-labels' => $this->pdfService->htmlLabels($ordered, $request->query('size', self::LABEL_SIZES[0])),
                 'po-address-labels' => $this->pdfService->htmlAddressLabels($ordered, $request->query('size', self::ADDRESS_LABEL_SIZES[0])),
                 'po-bulk' => $this->pdfService->htmlBulk($ordered, $request->query('format', 'receipt')),
@@ -271,6 +272,9 @@ class PrintController extends Controller
                     ->stream("Invoice-{$ordered->first()->po_number}.pdf");
             case 'po-corporate':
                 return $this->pdfService->generateCorporateInvoice($ordered->first())
+                    ->stream("Invoice-{$ordered->first()->po_number}.pdf");
+            case 'po-corporate-v2':
+                return $this->pdfService->generateCorporateInvoiceV2($ordered->first())
                     ->stream("Invoice-{$ordered->first()->po_number}.pdf");
             case 'po-labels':
                 return $this->pdfService->generateLabels($ordered, $request->query('size', self::LABEL_SIZES[0]))
