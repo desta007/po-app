@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { CalendarDays, CalendarPlus } from 'lucide-react';
 
 const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -16,22 +15,36 @@ export const formatTanggal = (iso: string) => {
   return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 };
 
-const openNativePicker = (el: HTMLInputElement | null) => {
-  if (!el) return;
-  try {
-    if (typeof el.showPicker === 'function') el.showPicker();
-    else el.click();
-  } catch {
-    el.click();
-  }
-};
+/**
+ * Input date native transparan yang menutupi seluruh area parent (parent wajib `relative`).
+ * iOS Safari tidak mau membuka picker dari input tersembunyi lewat script (showPicker/click),
+ * jadi pengguna harus mengetuk input-nya langsung. Di desktop, showPicker dipanggil agar
+ * klik di mana saja membuka kalender. font-size 16px mencegah auto-zoom di iOS.
+ */
+function NativeDateOverlay({ value, min, max, onChange, label }: {
+  value: string; min?: string; max?: string; onChange: (iso: string) => void; label: string;
+}) {
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px] appearance-none"
+      min={min}
+      max={max}
+      value={value}
+      onClick={(e) => {
+        try { e.currentTarget.showPicker?.(); } catch { /* iOS: picker dibuka native oleh tap */ }
+      }}
+      onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
+    />
+  );
+}
 
 /**
  * Tanggal order. Tanpa `onChange` tampil read-only (otomatis dari tanggal sistem);
  * dengan `onChange` bisa diubah ke tanggal lampau (backdate), maksimal hari ini.
  */
 export function OrderDateDisplay({ value, onChange }: { value: string; onChange?: (iso: string) => void }) {
-  const inputRef = useRef<HTMLInputElement>(null);
   const todayISO = toLocalISO(new Date());
 
   if (!onChange) {
@@ -52,25 +65,14 @@ export function OrderDateDisplay({ value, onChange }: { value: string; onChange?
   return (
     <div>
       <label className="block text-xs font-semibold text-gray-700 mb-1.5">Tanggal Order</label>
-      <button
-        type="button"
-        onClick={() => openNativePicker(inputRef.current)}
-        className="w-full flex items-center gap-2 border border-gray-300 bg-white rounded-[6px] px-3 py-2.5 text-[14px] text-gray-700 hover:border-primary transition text-left"
-      >
+      <div className="relative w-full flex items-center gap-2 border border-gray-300 bg-white rounded-[6px] px-3 py-2.5 text-[14px] text-gray-700 hover:border-primary transition">
         <CalendarDays size={16} className="text-primary" />
         <span>{formatTanggal(value)}</span>
         <span className={`ml-auto text-[11px] ${isBackdate ? 'text-amber-600 font-semibold' : 'text-gray-400'}`}>
           {isBackdate ? 'backdate' : 'ubah'}
         </span>
-      </button>
-      <input
-        ref={inputRef}
-        type="date"
-        className="sr-only"
-        max={todayISO}
-        value={value}
-        onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
-      />
+        <NativeDateOverlay label="Tanggal Order" value={value} max={todayISO} onChange={onChange} />
+      </div>
     </div>
   );
 }
@@ -80,7 +82,6 @@ export function OrderDateDisplay({ value, onChange }: { value: string; onChange?
  * `minDate` membatasi tanggal paling awal (default hari ini); isi `null` untuk mengizinkan backdate bebas.
  */
 export function DeliveryDatePicker({ value, onChange, minDate }: { value: string; onChange: (iso: string) => void; minDate?: string | null }) {
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -93,7 +94,6 @@ export function DeliveryDatePicker({ value, onChange, minDate }: { value: string
   const customSelected = !!value && !dateCards.some((d) => toLocalISO(d) === value);
 
   const minISO = minDate === undefined ? todayISO : minDate ?? undefined;
-  const openPicker = () => openNativePicker(inputRef.current);
 
   return (
     <div>
@@ -116,10 +116,8 @@ export function DeliveryDatePicker({ value, onChange, minDate }: { value: string
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={openPicker}
-          className={`flex-shrink-0 w-[66px] rounded-[12px] border py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer transition ${customSelected ? 'bg-primary border-primary text-white' : 'bg-white border-dashed border-gray-300 text-gray-500 hover:border-primary'}`}
+        <div
+          className={`relative flex-shrink-0 w-[66px] rounded-[12px] border py-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer transition ${customSelected ? 'bg-primary border-primary text-white' : 'bg-white border-dashed border-gray-300 text-gray-500 hover:border-primary'}`}
         >
           {customSelected ? (
             <>
@@ -132,15 +130,8 @@ export function DeliveryDatePicker({ value, onChange, minDate }: { value: string
               <span className="text-[10px] font-semibold text-center leading-tight">Tanggal<br />lain</span>
             </>
           )}
-        </button>
-        <input
-          ref={inputRef}
-          type="date"
-          className="sr-only"
-          min={minISO}
-          value={value}
-          onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
-        />
+          <NativeDateOverlay label="Pilih tanggal kirim lain" value={value} min={minISO} onChange={onChange} />
+        </div>
       </div>
       {value && <p className="text-[12px] text-gray-500 mt-1">Dikirim: <strong className="text-gray-700">{formatTanggal(value)}</strong></p>}
     </div>
