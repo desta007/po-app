@@ -204,5 +204,6 @@ Route::middleware(['auth:sanctum', 'super_admin'])->prefix('admin')->group(funct
     Route::get('subscriptions', [SubscriptionController::class, 'subscriptions']);
     Route::patch('subscriptions/{id}/approve', [SubscriptionController::class, 'approveSubscription']);
     Route::patch('subscriptions/{id}/reject', [SubscriptionController::class, 'rejectSubscription']);
+    Route::patch('subscriptions/{id}/cancel', [SubscriptionController::class, 'cancelSubscription']);
     Route::get('subscriptions/{id}/invoice', [SubscriptionController::class, 'exportInvoice']);
 });

@@ -3,7 +3,7 @@ import { adminApi } from '@/api/admin';
 import { PageHeader } from '@/components/layout/page-header';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Search, ArrowLeft, Check, X, Crown, MessageCircle, Loader2, FileText, RefreshCw } from 'lucide-react';
+import { Search, ArrowLeft, Check, X, Crown, MessageCircle, Loader2, FileText, RefreshCw, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatDate, getInitials } from '@/lib/utils';
 import { Link } from 'react-router-dom';
@@ -75,6 +75,17 @@ export default function AdminSubscriptionsPage() {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => adminApi.cancelSubscription(id),
+    onSuccess: () => {
+      toast.success('Subscription dibatalkan, status kembali menunggu.');
+      queryClient.invalidateQueries({ queryKey: ['admin', 'subscriptions'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message ?? 'Gagal membatalkan subscription.');
+    },
+  });
+
   const subscriptions = data?.data?.data || [];
   const meta = data?.data?.meta || data?.data;
   const lastPage = meta?.last_page ?? 1;
@@ -84,6 +95,15 @@ export default function AdminSubscriptionsPage() {
     const what = moduleLabel ? `langganan ${moduleLabel}` : 'upgrade Premium';
     if (window.confirm(`Setujui ${what} untuk "${orgName}"?`)) {
       approveMutation.mutate(id);
+    }
+  };
+
+  const handleCancel = (id: string, orgName: string, moduleLabel?: string | null) => {
+    const what = moduleLabel ? `langganan ${moduleLabel}` : 'Premium';
+    if (window.confirm(
+      `Batalkan ${what} untuk "${orgName}"?\n\nAkses ${what} organisasi ini akan dicabut dan permintaan kembali ke status Menunggu (bisa di-approve lagi setelah user membayar).`
+    )) {
+      cancelMutation.mutate(id);
     }
   };
 
@@ -290,6 +310,17 @@ export default function AdminSubscriptionsPage() {
                         <span className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-600">
                           <Crown size={12} /> {sub.module_label ?? 'Premium'}
                         </span>
+                        <button
+                          onClick={() => handleCancel(sub.id, sub.organization_name, sub.module_label)}
+                          disabled={cancelMutation.isPending}
+                          className="inline-flex items-center gap-1 px-1 py-1.5 text-[11px] font-medium text-red-600 hover:text-red-700 hover:underline transition-colors disabled:opacity-50"
+                          title="Batalkan approval (mis. salah klik approve padahal belum bayar)"
+                        >
+                          {cancelMutation.isPending && cancelMutation.variables === sub.id
+                            ? <Loader2 size={12} className="animate-spin" />
+                            : <Undo2 size={12} />}
+                          Batalkan
+                        </button>
                       </>
                     )}
                   </div>

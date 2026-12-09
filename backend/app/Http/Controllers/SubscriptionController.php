@@ -12,6 +12,7 @@ use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 class SubscriptionController extends Controller
@@ -288,6 +289,62 @@ class SubscriptionController extends Controller
 
         return response()->json([
             'message' => 'Subscription ditolak.',
+        ]);
+    }
+
+    /**
+     * Cancel an approved subscription (super admin) — e.g. approved by mistake
+     * before the user paid. Reverts it to pending and revokes the access it granted.
+     */
+    public function cancelSubscription(string $id): JsonResponse
+    {
+        $subscription = Subscription::with('organization')->findOrFail($id);
+
+        if ($subscription->status !== SubscriptionStatus::ACTIVE) {
+            return response()->json(['message' => 'Hanya subscription dengan status aktif yang dapat dibatalkan.'], 422);
+        }
+
+        DB::transaction(function () use ($subscription) {
+            $subscription->update([
+                'status' => SubscriptionStatus::PENDING,
+                'approved_by' => null,
+                'starts_at' => null,
+                'expires_at' => null,
+                'responded_at' => null,
+            ]);
+
+            if ($subscription->module) {
+                $moduleCode = $subscription->module instanceof OrganizationModuleEnum
+                    ? $subscription->module->value
+                    : $subscription->module;
+
+                // Keep the module if another active subscription for it still covers the org.
+                $stillCovered = Subscription::where('organization_id', $subscription->organization_id)
+                    ->where('module', $moduleCode)
+                    ->where('status', SubscriptionStatus::ACTIVE)
+                    ->exists();
+
+                if (! $stillCovered) {
+                    OrganizationModule::where('organization_id', $subscription->organization_id)
+                        ->where('module', $moduleCode)
+                        ->update(['status' => 'inactive']);
+                }
+
+                return;
+            }
+
+            $stillPremium = Subscription::where('organization_id', $subscription->organization_id)
+                ->whereNull('module')
+                ->where('status', SubscriptionStatus::ACTIVE)
+                ->exists();
+
+            if (! $stillPremium) {
+                $subscription->organization?->update(['plan' => SubscriptionPlan::FREE]);
+            }
+        });
+
+        return response()->json([
+            'message' => 'Subscription dibatalkan dan dikembalikan ke status menunggu.',
         ]);
     }
 
