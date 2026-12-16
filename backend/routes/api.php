@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\StockController;
 use App\Http\Controllers\OrganizationLogoController;
 use App\Http\Controllers\OnlineStoreSettingController;
 use App\Http\Controllers\TeamMemberController;
@@ -80,6 +81,13 @@ Route::middleware(['auth:sanctum', 'org.access'])->group(function () {
     Route::get('products/catalog-pdf', [ProductController::class, 'exportCatalogPdf']);
     Route::apiResource('products', ProductController::class)->only(['index', 'show']);
 
+    // Stok (read): riwayat pergerakan, ringkasan, stok menipis, pengaturan
+    Route::get('stock/movements', [StockController::class, 'movements']);
+    Route::get('stock/summary', [StockController::class, 'summary']);
+    Route::get('stock/low', [StockController::class, 'low']);
+    Route::get('stock/export', [StockController::class, 'export']);
+    Route::get('settings/stock', [StockController::class, 'settings']);
+
     // Terbitkan URL bertanda-tangan untuk cetak PDF di iOS/Bluefy (lihat PrintController).
     Route::post('print/sign', [PrintController::class, 'sign']);
 
@@ -136,6 +144,7 @@ Route::middleware(['auth:sanctum', 'org.access'])->group(function () {
         Route::apiResource('products', ProductController::class)->only(['store', 'update', 'destroy']);
         Route::post('products/{product}/image', [ProductImageController::class, 'store']);
         Route::delete('products/{product}/image', [ProductImageController::class, 'destroy']);
+        Route::post('products/{product}/stock/receive', [StockController::class, 'receive']);
 
         Route::apiResource('purchase-orders', PurchaseOrderController::class)->only(['store', 'update', 'destroy']);
         Route::patch('purchase-orders/{purchase_order}/status', [PurchaseOrderController::class, 'updateStatus']);
@@ -157,6 +166,10 @@ Route::middleware(['auth:sanctum', 'org.access'])->group(function () {
         Route::post('settings/organization/logo', [OrganizationLogoController::class, 'store']);
         Route::delete('settings/organization/logo', [OrganizationLogoController::class, 'destroy']);
         Route::put('settings/payment-methods', [SettingController::class, 'updatePaymentMethods']);
+
+        // Stok: penyesuaian/opname (menimpa saldo) + kebijakan potong stok
+        Route::post('products/{product}/stock/adjust', [StockController::class, 'adjust']);
+        Route::put('settings/stock', [StockController::class, 'updateSettings']);
 
         Route::apiResource('team-members', TeamMemberController::class)->except(['show']);
         Route::put('settings/online-store', [OnlineStoreSettingController::class, 'update']);

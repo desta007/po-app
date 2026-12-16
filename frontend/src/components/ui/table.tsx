@@ -1,4 +1,4 @@
-import type { ReactNode, HTMLAttributes } from 'react';
+import type { ReactNode, HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
 interface TableProps extends HTMLAttributes<HTMLTableElement> {
@@ -54,7 +54,7 @@ function TableRow({ children, className, ...props }: HTMLAttributes<HTMLTableRow
   );
 }
 
-function TableHead({ children, className, ...props }: HTMLAttributes<HTMLTableCellElement>) {
+function TableHead({ children, className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
       className={cn(
@@ -68,7 +68,7 @@ function TableHead({ children, className, ...props }: HTMLAttributes<HTMLTableCe
   );
 }
 
-function TableCell({ children, className, ...props }: HTMLAttributes<HTMLTableCellElement>) {
+function TableCell({ children, className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
       className={cn('px-3.5 py-3.5 text-[13px] text-gray-900', className)}

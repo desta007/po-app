@@ -28,6 +28,7 @@ class PurchaseOrderService
             // tidak mem-balas null untuk kolom ber-default ini pada respons create.
             $data['payment_status'] = $data['payment_status'] ?? 'unpaid';
             $data['source'] = $data['source'] ?? 'internal';
+            $data['stock_policy'] = $this->stockService->policyForNewOrder(auth()->user()->currentOrganization, $data['source']);
 
             $calculated = $this->calculateTotals($items, $data['discount'] ?? 0, $data['tax'] ?? 0, $data['shipping_cost'] ?? 0);
             $data = array_merge($data, $calculated);
@@ -46,6 +47,8 @@ class PurchaseOrderService
                 'changed_by' => auth()->id(),
                 'changed_at' => now(),
             ]);
+
+            $this->stockService->syncOrder($po);
 
             return $po->load('items', 'customer');
         });
@@ -66,6 +69,9 @@ class PurchaseOrderService
                 $po->items()->create($this->buildItemRow($item, $index));
             }
 
+            // Sesuaikan stok yang ditahan dengan item baru (selisih dari ledger).
+            $this->stockService->syncOrder($po);
+
             return $po->load('items', 'customer');
         });
     }
@@ -80,28 +86,28 @@ class PurchaseOrderService
 
         $oldStatus = $po->status;
 
-        $po->update(['status' => $newStatus]);
+        DB::transaction(function () use ($po, $oldStatus, $newStatus, $reason) {
+            $po->update(['status' => $newStatus]);
 
-        // Return reserved stock when a catalog order is cancelled.
-        if ($newStatus === PurchaseOrderStatus::CANCELLED && $po->source === 'catalog') {
-            $this->stockService->restoreForOrder($po);
-        }
+            // Batal → stok dikembalikan; selesai (kebijakan on_complete) → stok dipotong.
+            $this->stockService->syncOrder($po);
 
-        PurchaseOrderStatusHistory::create([
-            'po_id' => $po->id,
-            'from_status' => $oldStatus->value,
-            'to_status' => $newStatus->value,
-            'changed_by' => auth()->id(),
-            'reason' => $reason,
-            'changed_at' => now(),
-        ]);
+            PurchaseOrderStatusHistory::create([
+                'po_id' => $po->id,
+                'from_status' => $oldStatus->value,
+                'to_status' => $newStatus->value,
+                'changed_by' => auth()->id(),
+                'reason' => $reason,
+                'changed_at' => now(),
+            ]);
 
-        // Update customer stats when completed
-        if ($newStatus === PurchaseOrderStatus::COMPLETED) {
-            $customer = $po->customer;
-            $customer->increment('total_orders');
-            $customer->increment('total_revenue', $po->total);
-        }
+            // Update customer stats when completed
+            if ($newStatus === PurchaseOrderStatus::COMPLETED) {
+                $customer = $po->customer;
+                $customer->increment('total_orders');
+                $customer->increment('total_revenue', $po->total);
+            }
+        });
 
         // Send notification
         $this->notificationService->notifyStatusChange($po, $oldStatus, $newStatus);

@@ -12,6 +12,9 @@ import { Card } from '@/components/ui/card';
 import { ROUTES } from '@/lib/constants';
 import { formatRupiah } from '@/lib/utils';
 import { itemPricingFromProduct, itemHasDiscount } from '@/lib/discount';
+import { formatQty, productStockOption } from '@/lib/stock';
+import { stockApi } from '@/api/stock';
+import type { Product } from '@/types/product';
 import { toast } from 'sonner';
 import { Plus, Trash2, Check } from 'lucide-react';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -59,6 +62,25 @@ export default function PurchaseOrderCreatePage() {
     (next[i] as any)[field] = value;
     if (field === 'product_id' && value) { const p = (products as any[]).find((p: any) => p.id === value); const row = next[i]; if (p && row) { next[i] = { ...row, product_name: p.name, ...itemPricingFromProduct(p) }; } }
     setItems(next);
+  };
+
+  const { data: stockSettingsData } = useQuery({ queryKey: ['stock', 'settings'], queryFn: () => stockApi.getSettings() });
+  const stockSettings = stockSettingsData?.data?.data;
+
+  // Peringatan bila qty (total per produk di semua baris) melebihi sisa stok —
+  // hanya relevan bila PO memotong stok sesuai Pengaturan → Stok.
+  const stockWarning = (row: ItemRow): { text: string; blocking: boolean } | null => {
+    if (!row.product_id || !stockSettings || stockSettings.deduction_mode === 'off') return null;
+    const product = (products as Product[]).find((p) => p.id === row.product_id);
+    if (!product?.track_stock) return null;
+    const totalQty = items.filter((it) => it.product_id === row.product_id).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+    const remaining = Number(product.stock_qty ?? 0);
+    if (totalQty <= remaining) return null;
+    const sisa = `sisa ${formatQty(remaining)} ${product.unit || ''}`.trim();
+    if (stockSettings.deduction_mode === 'on_create' && !stockSettings.allow_negative) {
+      return { text: `Stok tidak cukup (${sisa}) — PO akan ditolak.`, blocking: true };
+    }
+    return { text: `Melebihi stok (${sisa}) — stok akan menjadi minus.`, blocking: false };
   };
 
   const subtotal = items.reduce((sum, it) => sum + it.quantity * it.unit_price, 0);
@@ -110,7 +132,7 @@ export default function PurchaseOrderCreatePage() {
               <tbody>
                 {items.map((item, i) => (
                   <tr key={i} className="border-b border-gray-100">
-                    <td className="px-3 py-2"><SearchableSelect options={products.map((p: any) => ({ value: p.id, label: p.name }))} value={item.product_id || ''} onChange={(val) => updateItem(i, 'product_id', val || null)} placeholder="-- Pilih Produk --" /></td>
+                    <td className="px-3 py-2"><SearchableSelect options={products.map(productStockOption)} value={item.product_id || ''} onChange={(val) => updateItem(i, 'product_id', val || null)} placeholder="-- Pilih Produk --" />{(() => { const w = stockWarning(item); return w && <div className={`text-[11px] mt-1 ${w.blocking ? 'text-danger' : 'text-amber-600'}`}>⚠ {w.text}</div>; })()}</td>
                     <td className="px-3 py-2"><input type="number" className="w-full border border-gray-300 rounded-[6px] px-2 py-2 text-[13px]" value={item.quantity} onChange={(e) => updateItem(i, 'quantity', Number(e.target.value))} min={1} /></td>
                     <td className="px-3 py-2"><input type="number" className="w-full border border-gray-300 rounded-[6px] px-2 py-2 text-[13px]" value={item.unit_price} onChange={(e) => updateItem(i, 'unit_price', Number(e.target.value))} />{itemHasDiscount(item) && <div className="text-[11px] text-gray-400 mt-0.5">Normal <span className="line-through">{formatRupiah(item.original_price)}</span></div>}</td>
                     <td className="px-3 py-2 text-right font-semibold text-[13px] tabular-nums">{formatRupiah(item.quantity * item.unit_price)}</td>

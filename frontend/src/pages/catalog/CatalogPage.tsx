@@ -33,6 +33,10 @@ interface CartItem {
   quantity: number;
 }
 
+// Produk yang tidak dilacak stoknya (track_stock = false) selalu bisa dipesan.
+const isProductOutOfStock = (product: Product) =>
+  product.track_stock !== false && (product.stock_qty ?? 0) <= 0;
+
 export default function CatalogPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -58,7 +62,7 @@ export default function CatalogPage() {
   }, [cart, cartStorageKey]);
 
   const handleAddToCart = (product: Product) => {
-    if ((product.stock_qty ?? 0) <= 0) {
+    if (isProductOutOfStock(product)) {
       toast.error('Stok produk ini sedang habis.');
       return;
     }
@@ -215,7 +219,7 @@ export default function CatalogPage() {
         {filteredProducts.length > 0 ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map(product => {
-              const isOutOfStock = (product.stock_qty ?? 0) <= 0;
+              const isOutOfStock = isProductOutOfStock(product);
               const badge = discountBadgeLabel(product);
               return (
                 <Card key={product.id} onClick={() => openDetail(product)} className="overflow-hidden hover:shadow-md transition-shadow group border-gray-200 cursor-pointer">
@@ -317,7 +321,7 @@ export default function CatalogPage() {
       <Dialog open={!!detailProduct} onOpenChange={(open) => { if (!open) setDetailProduct(null); }}>
         <DialogContent className="max-w-lg w-full">
           {detailProduct && (() => {
-            const isOut = (detailProduct.stock_qty ?? 0) <= 0;
+            const isOut = isProductOutOfStock(detailProduct);
             const inCart = cart.find(i => i.product.id === detailProduct.id);
             return (
               <>
@@ -359,7 +363,7 @@ export default function CatalogPage() {
                         </>
                       )}
                     </div>
-                    {!isOut && <div className="text-[12px] text-gray-500 mt-0.5">Stok tersedia: {detailProduct.stock_qty}</div>}
+                    {!isOut && detailProduct.track_stock !== false && <div className="text-[12px] text-gray-500 mt-0.5">Stok tersedia: {detailProduct.stock_qty}</div>}
                   </div>
 
                   {detailProduct.description && (

@@ -22,6 +22,7 @@ import PurchaseOrderDetailPage from '@/pages/po/PurchaseOrderDetailPage';
 import CustomerListPage from '@/pages/customers/CustomerListPage';
 import CustomerDetailPage from '@/pages/customers/CustomerDetailPage';
 import ProductListPage from '@/pages/products/ProductListPage';
+import StockPage from '@/pages/stock/StockPage';
 import ReportPage from '@/pages/reports/ReportPage';
 import ProfitReportPage from '@/pages/reports/ProfitReportPage';
 import SettingsPage from '@/pages/settings/SettingsPage';
@@ -113,6 +114,7 @@ export default function App() {
         <Route path="pelanggan" element={<CustomerListPage />} />
         <Route path="pelanggan/:id" element={<CustomerDetailPage />} />
         <Route path="produk" element={<ProductListPage />} />
+        <Route path="stok" element={<StockPage />} />
         <Route path="laporan" element={<ReportPage />} />
         <Route path="laporan/laba" element={<ProfitReportPage />} />
         <Route path="pengaturan/*" element={<SettingsPage />} />

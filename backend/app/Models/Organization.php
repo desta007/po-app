@@ -111,6 +111,29 @@ class Organization extends Model
     }
 
     /**
+     * Pengaturan stok di settings JSON.
+     * - deduction_mode: kapan PO internal memotong stok — 'off' (default, tidak
+     *   memotong), 'on_create' (saat PO dibuat), 'on_complete' (saat PO selesai).
+     *   Pesanan katalog selalu memotong stok saat checkout.
+     * - allow_negative: izinkan PO internal memotong stok melebihi sisa.
+     * - notify_whatsapp: kirim peringatan stok menipis/habis via WhatsApp ke
+     *   owner (Premium). Notifikasi in-app selalu aktif.
+     *
+     * @return array{deduction_mode: string, allow_negative: bool, notify_whatsapp: bool}
+     */
+    public function stockSettings(): array
+    {
+        $stock = $this->settings['stock'] ?? [];
+        $mode = $stock['deduction_mode'] ?? 'off';
+
+        return [
+            'deduction_mode' => in_array($mode, ['off', 'on_create', 'on_complete'], true) ? $mode : 'off',
+            'allow_negative' => (bool) ($stock['allow_negative'] ?? false),
+            'notify_whatsapp' => (bool) ($stock['notify_whatsapp'] ?? false),
+        ];
+    }
+
+    /**
      * Decrypt the Midtrans server key, or null when it is unset/undecryptable.
      */
     public function midtransServerKey(): ?string

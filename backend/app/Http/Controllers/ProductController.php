@@ -9,15 +9,18 @@ use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Services\FreeTierLimitService;
 use App\Services\PdfExportService;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
     public function __construct(
         private FreeTierLimitService $limitService,
         private PdfExportService $pdfService,
+        private StockService $stockService,
     ) {}
 
     /**
@@ -79,7 +82,13 @@ class ProductController extends Controller
             return $response;
         }
 
-        $product = Product::create($request->validated());
+        $product = DB::transaction(function () use ($request) {
+            // refresh(): ambil default kolom dari DB (mis. track_stock = true bila tidak dikirim).
+            $product = Product::create($request->validated())->refresh();
+            $this->stockService->recordInitial($product);
+
+            return $product;
+        });
 
         return response()->json([
             'data' => new ProductResource($product),
@@ -98,7 +107,19 @@ class ProductController extends Controller
             return $response;
         }
 
-        $product->update($request->validated());
+        $data = $request->validated();
+        // stock_qty tidak ditulis langsung (rawan menimpa potongan stok dari pesanan
+        // yang masuk bersamaan) — perubahan dicatat sebagai penyesuaian di ledger.
+        $stockQty = array_key_exists('stock_qty', $data) ? (float) $data['stock_qty'] : null;
+        unset($data['stock_qty']);
+
+        DB::transaction(function () use ($product, $data, $stockQty) {
+            $product->update($data);
+
+            if ($stockQty !== null) {
+                $this->stockService->adjust($product, $stockQty, 'Diubah lewat form produk');
+            }
+        });
 
         return response()->json([
             'data' => new ProductResource($product),

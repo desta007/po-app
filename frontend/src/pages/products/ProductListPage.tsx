@@ -17,6 +17,10 @@ import { useAuth } from '@/contexts/auth-context';
 import { Crown } from 'lucide-react';
 import type { Product } from '@/types/product';
 import { discountBadgeLabel, type DiscountType } from '@/lib/discount';
+import { DEFAULT_LOW_STOCK_THRESHOLD, STOCK_STATUS_VARIANT, formatQty, stockStatus } from '@/lib/stock';
+import { StockAdjustDialog, type StockDialogMode } from '@/components/stock/stock-adjust-dialog';
+import { Link } from 'react-router-dom';
+import { ROUTES } from '@/lib/constants';
 
 const CATEGORY_GRADIENTS: Record<string, string> = {
   'Kue': 'linear-gradient(135deg, #FFEEC7 0%, #F4C57B 100%)',
@@ -34,15 +38,17 @@ const CATEGORY_EMOJIS: Record<string, string> = {
   'default': '📦',
 };
 
-function getStockBadge(qty: number) {
-  if (qty === 0) return <Badge variant="danger" dot>Stock 0</Badge>;
-  if (qty <= 5) return <Badge variant="warning" dot>Stock {qty}</Badge>;
-  return <Badge variant="success" dot>Stock {qty}</Badge>;
+function getStockBadge(product: Product) {
+  const status = stockStatus(product);
+  if (status === 'untracked') return <Badge variant="default">Stok tidak dilacak</Badge>;
+  return <Badge variant={STOCK_STATUS_VARIANT[status]} dot>Stok {formatQty(product.stock_qty)}</Badge>;
 }
 
 const EMPTY_FORM = {
   name: '', sku: '', description: '', price: 0, cost: 0, unit: 'pcs', category: '', stock_qty: 0, track_stock: true, show_in_catalog: true,
   discount_enabled: false, discount_type: 'percent' as DiscountType, discount_value: 0,
+  /** String agar bisa dikosongkan (= pakai ambang default). */
+  low_stock_threshold: '',
 };
 
 /** Preview potongan per unit di form (server tetap sumber kebenaran). */
@@ -56,6 +62,8 @@ export default function ProductListPage() {
   const { productUsage, isPremiumOrAdmin } = useQuota();
   const { role, isSuperAdmin } = useAuth();
   const canManageDiscount = isSuperAdmin || role === 'owner' || role === 'admin';
+  // Penyesuaian stok (menimpa saldo) hanya owner/admin; staff cukup stok masuk.
+  const canAdjustStock = canManageDiscount;
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -65,6 +73,7 @@ export default function ProductListPage() {
   const [downloadingCatalog, setDownloadingCatalog] = useState(false);
   const [pendingImageFiles, setPendingImageFiles] = useState<File[]>([]);
   const [pendingImagePreviews, setPendingImagePreviews] = useState<string[]>([]);
+  const [stockDialog, setStockDialog] = useState<{ product: Product; mode: StockDialogMode } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data, isLoading } = useQuery({
@@ -188,6 +197,7 @@ export default function ProductListPage() {
       discount_enabled: product.discount_enabled ?? false,
       discount_type: product.discount_type ?? 'percent',
       discount_value: product.discount_value ?? 0,
+      low_stock_threshold: product.low_stock_threshold != null ? String(product.low_stock_threshold) : '',
     });
     setDialogOpen(true);
   }
@@ -216,10 +226,14 @@ export default function ProductListPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const lowStockThreshold = form.low_stock_threshold.trim() === '' ? null : Number(form.low_stock_threshold);
     if (editingProduct) {
-      updateProduct.mutate({ id: editingProduct.id, data: form });
+      // Stok produk yang sudah ada diubah lewat "Stok Masuk" / "Sesuaikan" (tercatat
+      // di riwayat), bukan dari form ini.
+      const { stock_qty: _stock, ...rest } = form;
+      updateProduct.mutate({ id: editingProduct.id, data: { ...rest, low_stock_threshold: lowStockThreshold } });
     } else {
-      createProduct.mutate(form);
+      createProduct.mutate({ ...form, low_stock_threshold: lowStockThreshold });
     }
   }
 
@@ -354,7 +368,7 @@ export default function ProductListPage() {
                         )}
                         <span className="font-bold text-primary">{formatRupiah(p.has_active_discount ? p.final_price : p.price)}</span>
                       </div>
-                      {getStockBadge(p.stock_qty ?? 0)}
+                      {getStockBadge(p)}
                     </div>
                   </div>
                 </Card>
@@ -471,27 +485,74 @@ export default function ProductListPage() {
               )}
             </div>
             <Input label="Kategori" value={form.category} onChange={(e) => setForm({...form, category: e.target.value})} />
-            <Input label="Stok" type="number" value={form.stock_qty} onChange={(e) => setForm({...form, stock_qty: Number(e.target.value)})} disabled={!form.track_stock} />
-
-            <div className="flex items-center justify-between py-2 px-3 rounded-[6px] bg-gray-50 border border-gray-200">
-              <div className="flex items-center gap-2">
-                <Boxes size={15} className="text-gray-500" />
-                <div>
-                  <div className="text-[13px] font-semibold text-gray-700">Kelola Stok</div>
-                  <div className="text-[11px] text-gray-500">Kurangi stok otomatis saat ada order katalog</div>
+            <div className="py-2 px-3 rounded-[6px] bg-gray-50 border border-gray-200">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Boxes size={15} className="text-gray-500 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold text-gray-700">Lacak Stok</div>
+                    <div className="text-[11px] text-gray-500">Stok berkurang otomatis dari pesanan katalog (dan PO, sesuai Pengaturan → Stok)</div>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setForm({...form, track_stock: !form.track_stock})}
+                  className={`relative rounded-full transition-colors flex-shrink-0 ${form.track_stock ? 'bg-primary' : 'bg-gray-300'}`}
+                  style={{ width: 40, height: 22 }}
+                >
+                  <span
+                    className="absolute top-0.5 left-0.5 rounded-full bg-white shadow transition-transform"
+                    style={{ width: 18, height: 18, transform: form.track_stock ? 'translateX(18px)' : 'translateX(0)' }}
+                  />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setForm({...form, track_stock: !form.track_stock})}
-                className={`relative rounded-full transition-colors ${form.track_stock ? 'bg-primary' : 'bg-gray-300'}`}
-                style={{ width: 40, height: 22 }}
-              >
-                <span
-                  className="absolute top-0.5 left-0.5 rounded-full bg-white shadow transition-transform"
-                  style={{ width: 18, height: 18, transform: form.track_stock ? 'translateX(18px)' : 'translateX(0)' }}
-                />
-              </button>
+
+              {form.track_stock && (
+                <div className="mt-3 space-y-2.5">
+                  {!editingProduct ? (
+                    <Input
+                      label={`Stok awal (${form.unit || 'pcs'})`}
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min={0}
+                      value={form.stock_qty}
+                      onChange={(e) => setForm({...form, stock_qty: Number(e.target.value)})}
+                    />
+                  ) : editingProduct.track_stock ? (
+                    <div className="flex items-center justify-between gap-2 flex-wrap bg-white rounded-[6px] border border-gray-200 px-3 py-2">
+                      <div>
+                        <div className="text-[11px] text-gray-500">Stok saat ini</div>
+                        <div className="text-[16px] font-bold text-gray-900 tabular-nums">
+                          {formatQty(editingProduct.stock_qty)} <span className="text-[12px] font-medium text-gray-500">{editingProduct.unit || 'pcs'}</span>
+                        </div>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <Button type="button" size="sm" variant="secondary" onClick={() => setStockDialog({ product: editingProduct, mode: 'receive' })}>+ Stok Masuk</Button>
+                        {canAdjustStock && (
+                          <Button type="button" size="sm" variant="secondary" onClick={() => setStockDialog({ product: editingProduct, mode: 'adjust' })}>Sesuaikan</Button>
+                        )}
+                      </div>
+                      <Link to={`${ROUTES.STOCK}?tab=riwayat&product=${editingProduct.id}`} className="w-full text-[11px] font-semibold text-primary hover:underline">
+                        Lihat riwayat stok →
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-amber-700">Simpan perubahan dulu, lalu atur stok lewat tombol Stok Masuk / Sesuaikan.</div>
+                  )}
+                  <Input
+                    label="Batas stok menipis"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min={0}
+                    placeholder={`Kosongkan = ${DEFAULT_LOW_STOCK_THRESHOLD}`}
+                    value={form.low_stock_threshold}
+                    onChange={(e) => setForm({...form, low_stock_threshold: e.target.value})}
+                    helperText="Produk ditandai menipis bila stok di bawah atau sama dengan angka ini."
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between py-2 px-3 rounded-[6px] bg-gray-50 border border-gray-200">
@@ -597,6 +658,17 @@ export default function ProductListPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <StockAdjustDialog
+        product={stockDialog?.product ?? null}
+        mode={stockDialog?.mode ?? 'receive'}
+        onClose={() => setStockDialog(null)}
+        onSaved={(updated) => {
+          if (editingProduct?.id === updated.id) {
+            setEditingProduct({ ...editingProduct, stock_qty: updated.stock_qty });
+          }
+        }}
+      />
     </div>
   );
 }

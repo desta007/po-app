@@ -25,6 +25,7 @@ class PurchaseOrder extends Model
         'delivery_date',
         'status',
         'source',
+        'stock_policy',
         'payment_status',
         'payment_method',
         'dp_amount',

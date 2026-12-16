@@ -4,6 +4,9 @@ import { createPortal } from 'react-dom';
 export interface SearchableOption {
   value: string;
   label: string;
+  /** Info tambahan di sisi kanan opsi (mis. sisa stok); tidak ikut dicari. */
+  hint?: string;
+  hintClassName?: string;
 }
 
 interface SearchableSelectProps {
@@ -150,10 +153,11 @@ export function SearchableSelect({ options, value, onChange, placeholder = '-- P
                 <button
                   key={o.value}
                   type="button"
-                  className={`w-full text-left px-3 py-2.5 text-[13px] hover:bg-primary-50 transition-colors ${o.value === value ? 'bg-primary-50 text-primary font-semibold' : 'text-gray-700'}`}
+                  className={`w-full text-left px-3 py-2.5 text-[13px] hover:bg-primary-50 transition-colors flex items-center justify-between gap-2 ${o.value === value ? 'bg-primary-50 text-primary font-semibold' : 'text-gray-700'}`}
                   onClick={() => { onChange(o.value); setOpen(false); setSearch(''); }}
                 >
-                  {o.label}
+                  <span>{o.label}</span>
+                  {o.hint && <span className={`text-[11px] font-medium whitespace-nowrap ${o.hintClassName ?? 'text-gray-400'}`}>{o.hint}</span>}
                 </button>
               ))
             )}

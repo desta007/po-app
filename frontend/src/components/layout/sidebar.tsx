@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Calendar, ClipboardList, Users, Package, BarChart3, TrendingUp, Settings, X, Shield, UsersRound, Building2, Crown, Database, Utensils, Lock } from 'lucide-react';
+import { LayoutDashboard, Calendar, ClipboardList, Users, Package, BarChart3, TrendingUp, Settings, X, Shield, UsersRound, Building2, Crown, Database, Utensils, Lock, Boxes } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ROUTES } from '@/lib/constants';
 import { useAuth } from '@/contexts/auth-context';
@@ -16,6 +16,7 @@ const mainNav = [
 const masterNav = [
   { to: ROUTES.CUSTOMERS, icon: Users, label: 'Customer' },
   { to: ROUTES.PRODUCTS, icon: Package, label: 'Produk' },
+  { to: ROUTES.STOCK, icon: Boxes, label: 'Stok' },
 ];
 
 const analysisNav = [

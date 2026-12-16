@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/auth-context';
 import { settingsApi } from '@/api/settings';
 import { PageHeader } from '@/components/layout/page-header';
@@ -14,6 +15,7 @@ import { useQuota } from '@/hooks/use-quota';
 import { useRef } from 'react';
 import type { MemberRole, TeamMember } from '@/types/auth';
 import { OnlineStoreTab } from '@/components/settings/online-store-tab';
+import { StockSettingsTab } from '@/components/settings/stock-settings-tab';
 import { ChangePasswordForm } from '@/components/settings/change-password-form';
 
 interface PaymentMethod {
@@ -26,6 +28,7 @@ const TABS = [
   { id: 'organization', label: '🏢 Organisasi', roles: ['owner', 'admin', 'staff', 'viewer'] as string[] },
   { id: 'payment-methods', label: '💳 Metode Bayar', roles: ['owner', 'admin'] as string[] },
   { id: 'online-store', label: '🛒 Toko Online', roles: ['owner', 'admin'] as string[] },
+  { id: 'stok', label: '📦 Stok', roles: ['owner', 'admin'] as string[] },
   { id: 'team', label: '👥 Anggota Tim', roles: ['owner', 'admin'] as string[] },
 ];
 
@@ -50,7 +53,12 @@ export default function SettingsPage() {
   const { user, role, refreshUser } = useAuth();
   const queryClient = useQueryClient();
   const { teamUsage, isPremiumOrAdmin } = useQuota();
-  const [activeTab, setActiveTab] = useState('profile');
+  // ?tab=<id> membuka tab tertentu (mis. tautan dari halaman Stok).
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() => {
+    const requested = searchParams.get('tab');
+    return TABS.some(t => t.id === requested) ? requested! : 'profile';
+  });
 
   // Profile form
   const [profileForm, setProfileForm] = useState({
@@ -258,12 +266,12 @@ export default function SettingsPage() {
       <PageHeader title="Pengaturan" description="Kelola profil, organisasi, dan tim Anda" />
 
       {/* Tab Bar */}
-      <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-[10px] max-w-fit">
+      <div className="flex gap-1 mb-6 bg-gray-100 p-1 rounded-[10px] max-w-full w-fit overflow-x-auto">
         {visibleTabs.map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 rounded-[8px] text-[13px] font-semibold transition-all ${
+            className={`px-4 py-2 rounded-[8px] text-[13px] font-semibold whitespace-nowrap transition-all ${
               activeTab === tab.id
                 ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-500 hover:text-gray-700'
@@ -527,6 +535,9 @@ export default function SettingsPage() {
         {activeTab === 'online-store' && (role === 'owner' || role === 'admin') && (
           <OnlineStoreTab storeSlug={org?.slug} />
         )}
+
+        {/* Stock Tab */}
+        {activeTab === 'stok' && (role === 'owner' || role === 'admin') && <StockSettingsTab />}
 
         {/* Team Tab */}
         {activeTab === 'team' && (role === 'owner' || role === 'admin') && (

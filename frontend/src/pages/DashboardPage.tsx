@@ -6,9 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatRupiah } from '@/lib/utils';
-import { PO_STATUS_CONFIG } from '@/lib/constants';
+import { PO_STATUS_CONFIG, ROUTES } from '@/lib/constants';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { ClipboardList, DollarSign, Clock, Users, Calendar } from 'lucide-react';
+import { ClipboardList, DollarSign, Clock, Users, Calendar, AlertTriangle } from 'lucide-react';
+import { stockApi } from '@/api/stock';
+import { STOCK_STATUS_VARIANT, formatQty, stockStatus } from '@/lib/stock';
+import type { Product } from '@/types/product';
 import { useNavigate } from 'react-router-dom';
 
 const statIcons = [
@@ -24,6 +27,12 @@ export default function DashboardPage() {
   const { data: revenue } = useQuery({ queryKey: ['dashboard', 'revenue'], queryFn: () => dashboardApi.revenueChart() });
   const { data: topCustomers } = useQuery({ queryKey: ['dashboard', 'topCustomers'], queryFn: () => dashboardApi.topCustomers() });
   const { data: pending } = useQuery({ queryKey: ['dashboard', 'pending'], queryFn: () => dashboardApi.pendingPayments() });
+  const { data: lowStockRes } = useQuery({ queryKey: ['stock', 'low'], queryFn: () => stockApi.low() });
+  const lowStock: Product[] = lowStockRes?.data?.data || [];
+  // Daftar hanya produk yang menipis (masih ada stok); yang habis cukup dihitung,
+  // supaya toko dengan banyak produk habis tidak membanjiri dashboard.
+  const lowOnly = lowStock.filter((p) => stockStatus(p) === 'low');
+  const outCount = lowStock.length - lowOnly.length;
 
   const t = today?.data;
   const revenueData: any[] = (revenue as any)?.data || [];
@@ -164,6 +173,37 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Stok menipis — hanya tampil bila ada produk dilacak yang menipis/habis */}
+      {lowStock.length > 0 && (
+        <Card className="mt-5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle size={16} className="text-amber-600" /> Perhatian Stok
+            </CardTitle>
+            <Button variant="secondary" size="sm" onClick={() => navigate(ROUTES.STOCK)}>Kelola Stok →</Button>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2 mb-3">
+              <Badge variant="warning" dot>{lowOnly.length} menipis</Badge>
+              {outCount > 0 && <Badge variant="danger" dot>{outCount} habis</Badge>}
+            </div>
+            {lowOnly.length > 0 && (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {lowOnly.slice(0, 9).map((product) => (
+                  <div key={product.id} className="flex items-center justify-between gap-2 rounded-[8px] border border-gray-200 px-3 py-2">
+                    <span className="text-[13px] font-semibold text-gray-900 truncate">{product.name}</span>
+                    <Badge variant={STOCK_STATUS_VARIANT.low} dot>{`${formatQty(product.stock_qty)} ${product.unit || ''}`.trim()}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+            {lowOnly.length > 9 && (
+              <p className="text-[12px] text-gray-500 mt-2">+{lowOnly.length - 9} produk menipis lainnya</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

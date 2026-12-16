@@ -135,7 +135,7 @@ class PublicCatalogController extends Controller
                     $errors[] = 'Salah satu produk tidak tersedia atau tidak dijual di katalog ini.';
                     continue;
                 }
-                if ($qty > $product->stock_qty) {
+                if ($product->track_stock && $qty > $product->stock_qty) {
                     $errors[] = "Stok \"{$product->name}\" tidak mencukupi (tersisa {$product->stock_qty}).";
                 }
             }
@@ -145,9 +145,6 @@ class PublicCatalogController extends Controller
                     'items' => array_values(array_unique($errors)),
                 ]);
             }
-
-            // Reserve stock now (order creation), honoring per-product track_stock.
-            $this->stockService->decrement($quantities, $products);
 
             // Find or create customer by phone
             $phone = $request->input('customer_phone');
@@ -209,6 +206,7 @@ class PublicCatalogController extends Controller
                 'delivery_date' => $request->input('delivery_date') ?: now()->toDateString(),
                 'status' => 'draft',
                 'source' => 'catalog',
+                'stock_policy' => $this->stockService->policyForNewOrder($org, 'catalog'),
                 'payment_status' => 'unpaid',
                 'subtotal' => $subtotal,
                 'discount' => 0,
@@ -224,6 +222,10 @@ class PublicCatalogController extends Controller
             foreach ($lineItems as $lineItem) {
                 $po->items()->create($lineItem);
             }
+
+            // Tahan stok sekarang (saat order dibuat) dan catat di ledger.
+            // Ketersediaan sudah divalidasi di atas pada baris produk yang di-lock.
+            $this->stockService->syncOrder($po);
 
             // Log status history
             PurchaseOrderStatusHistory::create([

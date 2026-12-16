@@ -13,9 +13,11 @@ use App\Exports\PurchaseOrdersExport;
 use App\Services\FreeTierLimitService;
 use App\Services\PdfExportService;
 use App\Services\PurchaseOrderService;
+use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 class PurchaseOrderController extends Controller
@@ -24,6 +26,7 @@ class PurchaseOrderController extends Controller
         private PurchaseOrderService $poService,
         private PdfExportService $pdfService,
         private FreeTierLimitService $limitService,
+        private StockService $stockService,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -134,15 +137,21 @@ class PurchaseOrderController extends Controller
 
     public function destroy(PurchaseOrder $purchaseOrder): JsonResponse
     {
-        // Kembalikan statistik pelanggan jika PO sempat dihitung (status completed),
-        // agar counter total_orders/total_revenue tidak menjadi basi setelah dihapus.
-        if ($purchaseOrder->status === PurchaseOrderStatus::COMPLETED && $purchaseOrder->customer) {
-            $customer = $purchaseOrder->customer;
-            $customer->decrement('total_orders');
-            $customer->decrement('total_revenue', $purchaseOrder->total);
-        }
+        DB::transaction(function () use ($purchaseOrder) {
+            // Kembalikan statistik pelanggan jika PO sempat dihitung (status completed),
+            // agar counter total_orders/total_revenue tidak menjadi basi setelah dihapus.
+            if ($purchaseOrder->status === PurchaseOrderStatus::COMPLETED && $purchaseOrder->customer) {
+                $customer = $purchaseOrder->customer;
+                $customer->decrement('total_orders');
+                $customer->decrement('total_revenue', $purchaseOrder->total);
+            }
 
-        $purchaseOrder->delete();
+            $purchaseOrder->delete();
+
+            // Lepas stok yang ditahan PO yang masih berjalan. PO selesai tidak
+            // dikembalikan (barang sudah keluar); PO batal sudah dikembalikan.
+            $this->stockService->syncOrder($purchaseOrder);
+        });
 
         return response()->json(['message' => 'Purchase Order berhasil dihapus.']);
     }

@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card';
 import { ROUTES } from '@/lib/constants';
 import { formatRupiah } from '@/lib/utils';
 import { itemPricingFromProduct, itemHasDiscount } from '@/lib/discount';
+import { productStockOption } from '@/lib/stock';
 import { toast } from 'sonner';
 import { Trash2, Check } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
@@ -163,7 +164,7 @@ export default function PurchaseOrderEditPage() {
           </div>
           <div className="mb-4">
             <SearchableSelect
-              options={products.map((p: any) => ({ value: p.id, label: p.name }))}
+              options={products.map(productStockOption)}
               value=""
               onChange={(val) => {
                 if (!val) return;

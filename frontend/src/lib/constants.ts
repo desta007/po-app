@@ -29,6 +29,7 @@ export const ROUTES = {
   CUSTOMERS: '/pelanggan',
   CUSTOMER_DETAIL: (id: string) => `/pelanggan/${id}`,
   PRODUCTS: '/produk',
+  STOCK: '/stok',
   REPORTS: '/laporan',
   PROFIT_REPORT: '/laporan/laba',
   WAITLIST: '/antrian',

@@ -21,6 +21,7 @@ export interface Product {
   images: string[];
   stock_qty: number;
   track_stock: boolean;
+  low_stock_threshold: number | null;
   is_active: boolean;
   show_in_catalog: boolean;
   created_at: string;

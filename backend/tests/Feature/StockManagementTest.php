@@ -67,6 +67,94 @@ class StockManagementTest extends TestCase
         $this->assertEquals(10, $product->refresh()->stock_qty);
     }
 
+    public function test_checkout_allows_untracked_product_with_zero_stock(): void
+    {
+        [$org, , $product] = $this->makeStore(['stock_qty' => 0, 'track_stock' => false]);
+
+        $this->postJson("/api/catalog/{$org->slug}/checkout", [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'items' => [['product_id' => $product->id, 'quantity' => 5]],
+        ])->assertCreated();
+
+        $this->assertEquals(0, $product->refresh()->stock_qty);
+    }
+
+    public function test_checkout_rejects_tracked_product_with_insufficient_stock(): void
+    {
+        [$org, , $product] = $this->makeStore(['stock_qty' => 2]);
+
+        $this->postJson("/api/catalog/{$org->slug}/checkout", [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'items' => [['product_id' => $product->id, 'quantity' => 3]],
+        ])->assertStatus(422)->assertJsonValidationErrors('items');
+
+        $this->assertEquals(2, $product->refresh()->stock_qty);
+        $this->assertEquals(0, PurchaseOrder::count());
+    }
+
+    public function test_deleting_active_catalog_order_restores_stock(): void
+    {
+        [$org, $owner, $product] = $this->makeStore(['stock_qty' => 10]);
+
+        $this->postJson("/api/catalog/{$org->slug}/checkout", [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'items' => [['product_id' => $product->id, 'quantity' => 4]],
+        ])->assertCreated();
+
+        $this->assertEquals(6, $product->refresh()->stock_qty);
+
+        $po = PurchaseOrder::firstOrFail();
+        $this->actingAs($owner)->deleteJson("/api/purchase-orders/{$po->id}")->assertOk();
+
+        $this->assertEquals(10, $product->refresh()->stock_qty);
+        $this->assertSoftDeleted($po);
+    }
+
+    public function test_deleting_cancelled_catalog_order_does_not_restore_twice(): void
+    {
+        [$org, $owner, $product] = $this->makeStore(['stock_qty' => 10]);
+
+        $this->postJson("/api/catalog/{$org->slug}/checkout", [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'items' => [['product_id' => $product->id, 'quantity' => 4]],
+        ])->assertCreated();
+
+        $po = PurchaseOrder::firstOrFail();
+        $this->actingAs($owner);
+        app(PurchaseOrderService::class)->cancel($po, 'batal');
+        $this->assertEquals(10, $product->refresh()->stock_qty);
+
+        $this->deleteJson("/api/purchase-orders/{$po->id}")->assertOk();
+
+        $this->assertEquals(10, $product->refresh()->stock_qty);
+    }
+
+    public function test_deleting_completed_catalog_order_does_not_restore_stock(): void
+    {
+        [$org, $owner, $product] = $this->makeStore(['stock_qty' => 10]);
+
+        $this->postJson("/api/catalog/{$org->slug}/checkout", [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'items' => [['product_id' => $product->id, 'quantity' => 4]],
+        ])->assertCreated();
+
+        $po = PurchaseOrder::firstOrFail();
+        $this->actingAs($owner);
+        $service = app(PurchaseOrderService::class);
+        $service->updateStatus($po, \App\Enums\PurchaseOrderStatus::IN_PROGRESS);
+        $service->updateStatus($po->refresh(), \App\Enums\PurchaseOrderStatus::COMPLETED);
+
+        $this->deleteJson("/api/purchase-orders/{$po->id}")->assertOk();
+
+        // Barang sudah keluar — stok tetap 6.
+        $this->assertEquals(6, $product->refresh()->stock_qty);
+    }
+
     public function test_cancelling_catalog_order_restores_stock(): void
     {
         [$org, , $product] = $this->makeStore(['stock_qty' => 10]);

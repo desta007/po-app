@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
@@ -30,6 +31,7 @@ class Product extends Model
         'images',
         'stock_qty',
         'track_stock',
+        'low_stock_threshold',
         'is_active',
         'show_in_catalog',
     ];
@@ -43,6 +45,8 @@ class Product extends Model
             'discount_type' => DiscountType::class,
             'discount_value' => 'decimal:2',
             'images' => 'array',
+            'stock_qty' => 'float',
+            'low_stock_threshold' => 'float',
             'track_stock' => 'boolean',
             'is_active' => 'boolean',
             'show_in_catalog' => 'boolean',
@@ -52,6 +56,11 @@ class Product extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
     }
 
     /**
