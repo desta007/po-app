@@ -61,11 +61,12 @@ echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf && sudo sysc
 # Catatan: ini ikut menaikkan PHP 8.3.23 → 8.3.37 untuk seluruh server (PPA hanya punya versi terbaru).
 sudo apt-get install -y -o Dpkg::Options::=--force-confold php8.3-pgsql php8.3-bcmath supervisor acl
 
-# PostgreSQL 16 dari repo resmi (bawaan Ubuntu 22.04 = 14, sudah EOL)
+# PostgreSQL 18 dari repo resmi — SAMA dengan versi Railway (18.7), agar pg_dump/pg_restore cocok.
+# (Bawaan Ubuntu 22.04 = 14, sudah EOL.)
 sudo install -d /usr/share/postgresql-common/pgdg
 sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
 echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt jammy-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-sudo apt-get update && sudo apt-get install -y postgresql-16
+sudo apt-get update && sudo apt-get install -y postgresql-18
 ```
 
 ## 2. DNS
@@ -118,6 +119,8 @@ EOF
 | `FRONTEND_URL` | URL Vercel, **tanpa garis miring di akhir** (garis miring = login gagal karena CORS). |
 | `WAHA_API_KEY` | Sama dengan yang dipakai Railway sekarang. |
 | `DB_PASSWORD` | Dari langkah 4. |
+| `SANCTUM_STATEFUL_DOMAINS`, `SESSION_SAME_SITE` | Sama dengan Railway (`po-app-six.vercel.app`, `none`). |
+| `FILESYSTEM_DISK` | `local` (sama dengan Railway) — jangan `public`. |
 
 Setiap mengubah `.env` setelah live: `cd /var/www/po-app/current/backend && php artisan config:cache && php artisan queue:restart && sudo systemctl reload php8.3-fpm`.
 
@@ -167,18 +170,28 @@ sudo supervisorctl status                     # po-app-worker_00 → RUNNING
 
 ## 9. Cutover dari Railway
 
-1. **Sehari sebelumnya:** stack VPS sudah jalan & teruji dengan salinan data (`https://po-api.dc-tech.web.id/up` → 200).
-2. Railway: `php artisan down` di service po-app **dan matikan worker** (agar tidak ada data/WA baru di DB lama).
-3. Dump DB Railway (pakai URL **publik** `*.proxy.rlwy.net`) dari VPS lalu restore:
+Railway: project **`po-app`** (service `po-app` + `Postgres`, volume upload di `/app/storage/app/public`) dan project **`divine-learning`** (service `po-app` = **queue worker**).
+
+> Selama masa uji, **worker & cron scheduler di VPS belum dinyalakan** — kalau sudah, VPS ikut mengirim WhatsApp/reminder dari salinan data → pelanggan dapat pesan dobel. Keduanya (§8) baru dipasang saat cutover, setelah Railway dimatikan.
+
+1. **Sebelumnya:** stack VPS sudah jalan & teruji dengan salinan data (`https://po-api.dc-tech.web.id/up` → 200).
+2. Railway: `php artisan down` di service po-app **dan matikan worker** di project `divine-learning` (agar tidak ada data/WA baru di DB lama).
+3. Dump DB Railway (URL **publik** = variabel `DATABASE_PUBLIC_URL` service Postgres) dari VPS lalu restore:
    ```bash
-   pg_dump "postgresql://USER:PASS@HOST.proxy.rlwy.net:PORT/railway" -Fc --no-owner -f ~/railway-final.dump
-   sudo supervisorctl stop po-app-worker:*
+   pg_dump "$(cat ~/.railway_db_url)" -Fc --no-owner --no-privileges -f ~/railway-final.dump
    PGPASSWORD="$DB_PASS" pg_restore -h 127.0.0.1 -U po_app -d po_app --clean --if-exists --no-owner --no-privileges ~/railway-final.dump
    cd /var/www/po-app/current/backend && php artisan migrate --force && php artisan cache:clear
-   sudo supervisorctl start po-app-worker:*
    ```
-   `pg_dump` harus versi ≥ versi PostgreSQL Railway. Bila Railway 17: `sudo apt-get install -y postgresql-client-17` lalu pakai `/usr/lib/postgresql/17/bin/pg_dump`.
-4. **File upload** (logo & foto produk) dari Railway → `/var/www/po-app/shared/storage/app/public/`. Path-nya ada di DB, file fisiknya harus ikut — tanpa ini semua gambar 404.
+4. **File upload** (logo & foto produk, ±31 MB) dari volume Railway → `shared/storage/app/public/`. Path di DB relatif (`/storage/...`), file fisiknya harus ikut. Lewat `railway ssh` (key SSH harus didaftarkan dulu: `railway ssh keys add`):
+   ```bash
+   # di laptop — config SSH Railway: railway ssh config -s po-app --alias rw-poapp
+   ssh rw-poapp "tar czf - -C /app/storage/app/public logos products" > uploads.tgz
+   scp uploads.tgz samnpaakuntansi@103.183.75.244:/tmp/
+   # di VPS
+   tar xzf /tmp/uploads.tgz -C /var/www/po-app/shared/storage/app/public
+   sudo setfacl -R -m u:www-data:rwX,u:samnpaakuntansi:rwX /var/www/po-app/shared/storage/app/public
+   ```
+5. Pasang worker & cron (§8).
 5. Vercel → Settings → Environment Variables: `VITE_API_URL=https://po-api.dc-tech.web.id` → **Redeploy**.
 6. Midtrans dashboard → Payment Notification URL → domain API baru.
 7. Smoke test (§10). Railway **jangan dihapus** dulu — biarkan mati (down) 1–2 minggu sebagai cadangan, sampai aplikasi mobile versi baru (URL API baru) sudah dipakai pengguna.
