@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface SearchableOption {
@@ -34,9 +34,12 @@ interface SearchableSelectProps {
 export function SearchableSelect({ options, value, onChange, placeholder = '-- Pilih --', className = '', onCreate, createLabel, onSearchChange, loading = false }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // Index opsi yang disorot untuk navigasi keyboard (↑/↓/Enter).
+  const [highlight, setHighlight] = useState(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const async = !!onSearchChange;
   const selectedLabel = options.find(o => o.value === value)?.label || '';
@@ -63,6 +66,72 @@ export function SearchableSelect({ options, value, onChange, placeholder = '-- P
     onCreate?.(trimmedQuery);
     setOpen(false);
     setSearch('');
+  };
+
+  const selectOption = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setSearch('');
+    buttonRef.current?.focus();
+  };
+
+  const openDropdown = () => {
+    const idx = options.findIndex(o => o.value === value);
+    setHighlight(idx >= 0 ? idx : 0);
+    setSearch('');
+    setOpen(true);
+  };
+
+  // Opsi "Tambah" dihitung sebagai item terakhir dalam navigasi keyboard.
+  const itemCount = filtered.length + (showCreate ? 1 : 0);
+  const activeIndex = itemCount === 0 ? -1 : Math.min(highlight, itemCount - 1);
+
+  // Pastikan opsi yang disorot selalu terlihat saat digulir pakai keyboard.
+  useEffect(() => {
+    if (!open || activeIndex < 0) return;
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex]);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        if (itemCount > 0) setHighlight((activeIndex + 1) % itemCount);
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        if (itemCount > 0) setHighlight((activeIndex - 1 + itemCount) % itemCount);
+        break;
+      case 'Home':
+        e.preventDefault();
+        setHighlight(0);
+        break;
+      case 'End':
+        e.preventDefault();
+        if (itemCount > 0) setHighlight(itemCount - 1);
+        break;
+      case 'Enter':
+        // Cegah submit form PO saat memilih produk dengan Enter.
+        e.preventDefault();
+        if (activeIndex < 0 || loading) break;
+        if (activeIndex < filtered.length) {
+          const opt = filtered[activeIndex];
+          if (opt) selectOption(opt.value);
+        } else if (showCreate) handleCreate();
+        break;
+      case 'Escape':
+        e.preventDefault();
+        setOpen(false);
+        setSearch('');
+        buttonRef.current?.focus();
+        break;
+      case 'Tab':
+        setOpen(false);
+        setSearch('');
+        break;
+    }
   };
 
   const updatePosition = useCallback(() => {
@@ -124,7 +193,13 @@ export function SearchableSelect({ options, value, onChange, placeholder = '-- P
         ref={buttonRef}
         type="button"
         className="w-full border border-gray-300 rounded-[6px] px-3 py-2.5 text-[14px] bg-white focus:outline-none focus:border-primary focus:ring-3 focus:ring-primary-50 text-left flex items-center justify-between"
-        onClick={() => { setOpen(!open); setSearch(''); }}
+        onClick={() => { if (open) { setOpen(false); setSearch(''); } else openDropdown(); }}
+        onKeyDown={(e) => {
+          if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            openDropdown();
+          }
+        }}
       >
         <span className={value ? 'text-gray-900' : 'text-gray-400'}>{value ? selectedLabel : placeholder}</span>
         <svg className={`w-4 h-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
@@ -139,22 +214,27 @@ export function SearchableSelect({ options, value, onChange, placeholder = '-- P
               className="w-full border border-gray-200 rounded-[6px] px-3 py-2 text-[13px] focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-50"
               placeholder="Ketik untuk mencari..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setHighlight(0); }}
+              onKeyDown={handleKeyDown}
             />
           </div>
-          <div className="overflow-y-auto flex-1">
+          <div ref={listRef} className="overflow-y-auto flex-1">
             {loading && (
               <div className="px-3 py-4 text-[13px] text-gray-400 text-center">Mencari…</div>
             )}
             {!loading && filtered.length === 0 && !showCreate ? (
               <div className="px-3 py-4 text-[13px] text-gray-400 text-center">Tidak ditemukan</div>
             ) : (
-              filtered.map(o => (
+              filtered.map((o, i) => (
                 <button
                   key={o.value}
                   type="button"
-                  className={`w-full text-left px-3 py-2.5 text-[13px] hover:bg-primary-50 transition-colors flex items-center justify-between gap-2 ${o.value === value ? 'bg-primary-50 text-primary font-semibold' : 'text-gray-700'}`}
-                  onClick={() => { onChange(o.value); setOpen(false); setSearch(''); }}
+                  data-index={i}
+                  tabIndex={-1}
+                  className={`w-full text-left px-3 py-2.5 text-[13px] transition-colors flex items-center justify-between gap-2 ${i === activeIndex ? 'bg-primary-50' : ''} ${o.value === value ? 'text-primary font-semibold' : 'text-gray-700'}`}
+                  // onMouseMove (bukan onMouseEnter) agar sorotan tidak loncat saat list digulir keyboard di bawah kursor.
+                  onMouseMove={() => { if (i !== activeIndex) setHighlight(i); }}
+                  onClick={() => selectOption(o.value)}
                 >
                   <span>{o.label}</span>
                   {o.hint && <span className={`text-[11px] font-medium whitespace-nowrap ${o.hintClassName ?? 'text-gray-400'}`}>{o.hint}</span>}
@@ -168,7 +248,10 @@ export function SearchableSelect({ options, value, onChange, placeholder = '-- P
                 )}
                 <button
                   type="button"
-                  className="w-full text-left px-3 py-2.5 text-[13px] text-accent font-semibold hover:bg-accent-light transition-colors flex items-center gap-1.5"
+                  data-index={filtered.length}
+                  tabIndex={-1}
+                  className={`w-full text-left px-3 py-2.5 text-[13px] text-accent font-semibold transition-colors flex items-center gap-1.5 ${activeIndex === filtered.length ? 'bg-accent-light' : ''}`}
+                  onMouseMove={() => { if (activeIndex !== filtered.length) setHighlight(filtered.length); }}
                   onClick={handleCreate}
                 >
                   <span className="text-base leading-none">+</span>
