@@ -22,6 +22,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // DomPDF hanya boleh membaca file di dalam chroot (default: base_path()).
+        // Di VPS, `storage` adalah symlink ke /var/www/po-app/shared/storage —
+        // realpath-nya di luar rilis, sehingga logo & foto produk diblokir.
+        // Tambahkan realpath storage agar gambar lokal tetap bisa di-embed.
+        config(['dompdf.options.chroot' => array_values(array_unique(array_filter([
+            realpath(base_path()),
+            realpath(storage_path()),
+        ])))]);
+
         RateLimiter::for('login', function (Request $request) {
             $key = $request->input('email', '') . '|' . $request->ip();
             return Limit::perMinute(5)->by($key)->response(function () {
